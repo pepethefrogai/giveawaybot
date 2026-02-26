@@ -24,7 +24,8 @@ def campaign_announcement_html(
         f"{escape(description)}\n\n"
         f"📅 <b>Date:</b> {escape(date_str)}\n"
         f"⏰ <b>Time:</b> {escape(time_str)}\n\n"
-        f"Tap the button below to enter."
+        f"Tap the button below to enter.\n\n"
+        f"<i>Sponsored by t.me/oddspvpportal</i>"
     )
 
 

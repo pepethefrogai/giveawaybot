@@ -57,6 +57,16 @@ class SQLiteDB:
         await self._conn.execute("PRAGMA foreign_keys = ON;")
         await self._ensure_schema()
 
+
+    async def deactivate_active_campaign(self, chat_id: int) -> int:
+        async with self._lock:
+            cur = await self.conn.execute(
+                "UPDATE campaigns SET is_active=0, updated_at=? WHERE chat_id=? AND is_active=1",
+                (to_iso(now_utc()), chat_id),
+            )
+            await self.conn.commit()
+            return cur.rowcount
+
     async def close(self) -> None:
         if self._conn:
             await self._conn.close()

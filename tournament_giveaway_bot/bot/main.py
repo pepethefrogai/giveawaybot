@@ -156,7 +156,11 @@ async def start_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     await update.effective_message.reply_text(
-        "<b>Tournament + Giveaway Announcer</b>\n\nChoose what you want to do:",
+        "<i>This bot is sponsored by ODDS PvP.\n"
+        "Join the community for giveaways + tournaments:\n"
+        "t.me/oddspvpportal</i>\n\n"
+        "<b>Tournament + Giveaway Announcer</b>\n\n"
+        "Choose what you want to do:",
         reply_markup=KB.main_menu_kb(),
         parse_mode=ParseMode.HTML,
     )
@@ -951,6 +955,67 @@ async def pick_winner(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     await show_dashboard(q, context)
 
 
+async def camp_cancel_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    q = update.callback_query
+    if not q:
+        return
+    await q.answer()
+
+    chat_id = await ensure_selected_group(update, context)
+    if not chat_id:
+        return
+    if not await ensure_admin_for_selected(update, context, chat_id):
+        return
+
+    db: SQLiteDB = context.application.bot_data["db"]
+    camp = await db.get_active_campaign(chat_id)
+    if not camp:
+        await q.answer("No active campaign to cancel.", show_alert=True)
+        return
+
+    await q.edit_message_text(
+        "<b>Cancel campaign?</b>\n\n"
+        "This will stop reminders and close this campaign immediately.\n"
+        "Old Join buttons will no longer accept entries.",
+        parse_mode=ParseMode.HTML,
+        reply_markup=KB.confirm_cancel_campaign_kb(),
+    )
+
+
+async def camp_cancel_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    q = update.callback_query
+    if not q:
+        return
+    await q.answer()
+
+    chat_id = await ensure_selected_group(update, context)
+    if not chat_id:
+        return
+    if not await ensure_admin_for_selected(update, context, chat_id):
+        return
+
+    db: SQLiteDB = context.application.bot_data["db"]
+    camp = await db.get_active_campaign(chat_id)
+    if not camp:
+        await q.answer("No active campaign.", show_alert=True)
+        return
+
+    # Stop reminders first
+    await disable_reminders(context.application, chat_id)
+
+    # Deactivate campaign
+    await db.deactivate_active_campaign(chat_id)
+
+    await q.edit_message_text("Campaign cancelled ✅", parse_mode=ParseMode.HTML)
+    # Show refreshed dashboard
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id,
+        text=await render_dashboard_text(db, chat_id),
+        reply_markup=KB.group_dashboard_kb(has_campaign=False, entries_open=True, reminders_enabled=False),
+        parse_mode=ParseMode.HTML,
+        disable_web_page_preview=True,
+    )
+
 # ---- Join callback in groups ----
 async def join_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     q = update.callback_query
@@ -1034,7 +1099,6 @@ def build_application() -> Application:
     cfg = load_config()
     setup_logging(cfg.log_level)
 
-    app = ApplicationBuilder().token(cfg.token).post_init(_post_init).post_shutdown(_post_shutdown).build()
     db = SQLiteDB(cfg.db_path)
 
     async def _post_init(application: Application) -> None:
@@ -1046,6 +1110,14 @@ def build_application() -> Application:
 
     async def _post_shutdown(application: Application) -> None:
         await db.close()
+
+    app = (
+        ApplicationBuilder()
+        .token(cfg.token)
+        .post_init(_post_init)
+        .post_shutdown(_post_shutdown)
+        .build()
+    )
 
     # Handlers
     app.add_handler(CommandHandler("start", start_cmd))
@@ -1059,7 +1131,8 @@ def build_application() -> Application:
     app.add_handler(CallbackQueryHandler(entrants_clear_prompt, pattern=r"^entrants:clear$"))
     app.add_handler(CallbackQueryHandler(entrants_clear_confirm, pattern=r"^entrants:clear:confirm$"))
     app.add_handler(CallbackQueryHandler(pick_winner, pattern=r"^winner:pick$"))
-
+    app.add_handler(CallbackQueryHandler(camp_cancel_prompt, pattern=r"^camp:cancel$"))
+    app.add_handler(CallbackQueryHandler(camp_cancel_confirm, pattern=r"^camp:cancel:confirm$"))
     # Campaign setup conversation
     conv = ConversationHandler(
         entry_points=[CallbackQueryHandler(camp_setup_entry, pattern=r"^camp:setup$")],

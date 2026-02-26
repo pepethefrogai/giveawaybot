@@ -59,6 +59,9 @@ def group_dashboard_kb(has_campaign: bool, entries_open: bool, reminders_enabled
                 )
             ]
         )
+
+        rows.append([InlineKeyboardButton("🛑 Cancel campaign", callback_data="camp:cancel")])
+
         rows.append([InlineKeyboardButton("Clear entrants", callback_data="entrants:clear")])
 
     rows.append([InlineKeyboardButton("⬅️ Back", callback_data="menu:groups")])
@@ -113,5 +116,13 @@ def confirm_clear_kb() -> InlineKeyboardMarkup:
         [
             [InlineKeyboardButton("✅ Yes, clear", callback_data="entrants:clear:confirm")],
             [InlineKeyboardButton("Cancel", callback_data="menu:dash")],
+        ]
+    )
+
+def confirm_cancel_campaign_kb() -> InlineKeyboardMarkup:
+    return kb(
+        [
+            [InlineKeyboardButton("✅ Yes, cancel campaign", callback_data="camp:cancel:confirm")],
+            [InlineKeyboardButton("⬅️ Back", callback_data="menu:dash")],
         ]
     )
